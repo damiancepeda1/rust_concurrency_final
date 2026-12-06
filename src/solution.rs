@@ -20,10 +20,18 @@ impl Policy for Solution {
     }
 
    
+
 fn pop(&mut self, f: Capacity, _t: Duration) -> Option<WaitingTask> {
-    let index = self.q.iter().position(|job| f.fits(job))?;
+    let index = self.q
+        .iter()
+        .enumerate()
+        .filter(|(_, job)| f.fits(job))
+        .max_by_key(|(_, job)| job.task.duration_ms)
+        .map(|(index, _)| index)?;
+
     self.q.remove(index)
 }
+
 
 
     fn len(&self) -> usize {
