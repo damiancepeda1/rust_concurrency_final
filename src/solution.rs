@@ -21,16 +21,18 @@ impl Policy for Solution {
 
    
 
+
 fn pop(&mut self, f: Capacity, _t: Duration) -> Option<WaitingTask> {
     let index = self.q
         .iter()
         .enumerate()
         .filter(|(_, job)| f.fits(job))
-        .max_by_key(|(_, job)| job.task.duration_ms)
+        .max_by_key(|(_, job)| job.task.cpu_cost)
         .map(|(index, _)| index)?;
 
     self.q.remove(index)
 }
+
 
 
 
