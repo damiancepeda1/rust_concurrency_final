@@ -74,28 +74,48 @@ pub(crate) fn should_stop(_c: &Counters, e: bool, z: bool) -> bool {
 
     // every worker grabs the next job and runs it. while let is shorter than a loop
     // and the lock is only held for like a nanosecond while it grabs the job
-    pub(crate) fn run_worker(
-        w: usize,
-        rx: Arc<Mutex<mpsc::Receiver<WaitingTask>>>,
-        p: Arc<Pool>,
-    ) -> Vec<TaskRecord> {
-        let mut v = Vec::new();
-        while let Ok(x) = rx.lock().unwrap().recv() {
-            let t = x.task;
-            let a = p.start_task(w, &t);
-            t.run();
-            let b = p.finish_task(w, &t);
-            v.push(TaskRecord {
-                id: t.id,
-                kind: t.kind,
-                worker_id: w,
-                cpu_cost: t.cpu_cost,
-                requested_duration_ms: t.duration_ms,
-                arrival: x.arrived_at,
-                start: a - p.origin(),
-                finish: b - p.origin(),
-            });
-        }
-        v
-    }
-}
+ 
+pub(crate) fn run_worker(
+    w: usize,
+    rx: Arc<Mutex<mpsc::Receiver<WaitingTask>>>,
+    p: Arc<Pool>,
+) -> Vec<TaskRecord> {
+    let mut v = Vec::new();
+
+    loop {
+        // Only hold the lock while receiving a job.
+        let received = {
+            let receiver = rx.lock().unwrap();
+            receiver.recv()
+        };
+
+        // The mutex has now been released.
+        let x = match received {
+            Ok(job) => job,
+            Err(_) => break,
+        };
+
+        let t = x.task;
+        let a = p.start_task(w, &t);
+
+        t.run();
+
+        let b = p.finish_task(w, &t);
+
+               v.push(TaskRecord {
+            id: t.id,
+            kind: t.kind,
+            worker_id: w,
+            cpu_cost: t.cpu_cost,
+            requested_duration_ms: t.duration_ms,
+            arrival: x.arrived_at,
+            start: a - p.origin(),
+            finish: b - p.origin(),
+        });
+    } 
+
+    v
+} 
+} 
+
+
