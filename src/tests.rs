@@ -309,3 +309,42 @@ fn compare_solution_with_baseline() {
         100.0 * (baseline - candidate) / baseline
     );
 }
+
+#[test]
+fn workers_execute_tasks_concurrently() {
+    let result = run_tasks(tasks(8, 10), Duration::ZERO);
+
+    assert_eq!(result.counters.completed, 8);
+
+    let overlap = result.tasks.iter().enumerate().any(|(i, a)| {
+        result.tasks.iter().skip(i + 1).any(|b| {
+            a.worker_id != b.worker_id
+                && a.start < b.finish
+                && b.start < a.finish
+        })
+    });
+
+    assert!(overlap, "Workers should execute jobs concurrently");
+}
+
+#[test]
+fn mixed_cost_tasks_respect_budget() {
+    let mut queue = VecDeque::new();
+
+    for id in 1..=30 {
+        queue.push_back(Task {
+            id,
+            kind: TaskKind::Io,
+            duration_ms: 30,
+            cpu_cost: if id % 2 == 0 { 35 } else { 10 },
+        });
+    }
+
+    let result = run_tasks(queue, Duration::ZERO);
+
+    assert_eq!(result.counters.completed, 30);
+    assert!(result.counters.peak_cpu <= CPU_BUDGET);
+    assert!(result.counters.peak_workers <= NUM_WORKERS);
+    assert_eq!(result.counters.cpu_reserved, 0);
+    assert_eq!(result.counters.workers_reserved, 0);
+}
