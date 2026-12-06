@@ -348,3 +348,61 @@ fn mixed_cost_tasks_respect_budget() {
     assert_eq!(result.counters.cpu_reserved, 0);
     assert_eq!(result.counters.workers_reserved, 0);
 }
+
+#[test]
+fn backfilling_uses_available_capacity() {
+    let mut policy = Solution::default();
+
+    policy.push(WaitingTask {
+        task: Task {
+            id: 1,
+            kind: TaskKind::Io,
+            duration_ms: 200,
+            cpu_cost: 70,
+        },
+        arrived_at: Duration::ZERO,
+    });
+
+    let first = policy.pop(
+        Capacity {
+            slots: 8,
+            budget: 100,
+        },
+        Duration::ZERO,
+    ).unwrap();
+
+    assert_eq!(first.task.id, 1);
+
+    // This expensive job cannot run yet.
+    policy.push(WaitingTask {
+        task: Task {
+            id: 2,
+            kind: TaskKind::Io,
+            duration_ms: 100,
+            cpu_cost: 60,
+        },
+        arrived_at: Duration::ZERO,
+    });
+
+    // This smaller job can finish while job 2 waits.
+    policy.push(WaitingTask {
+        task: Task {
+            id: 3,
+            kind: TaskKind::Io,
+            duration_ms: 20,
+            cpu_cost: 10,
+        },
+        arrived_at: Duration::ZERO,
+    });
+
+    let next = policy.pop(
+        Capacity {
+            slots: 7,
+            budget: 30,
+        },
+        Duration::ZERO,
+    ).unwrap();
+
+    assert_eq!(next.task.id, 3);
+    assert_eq!(policy.len(), 1);
+}
